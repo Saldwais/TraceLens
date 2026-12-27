@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tracelens"
+version = "0.1.0"
+description = "Offline, paired comparison of supplied model interpretation observations"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+authors = [{name = "Saleh Aldwais"}]
+dependencies = []
+
+[project.scripts]
+tracelens = "tracelens.__main__:main"
+
+[tool.setuptools]
+packages = ["tracelens"]

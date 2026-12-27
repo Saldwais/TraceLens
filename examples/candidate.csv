@@ -1,0 +1,10 @@
+layer,feature,trial,value
+layer1,texture,t1,0.42
+layer1,texture,t2,0.48
+layer1,shape,t1,0.60
+layer1,shape,t2,0.65
+layer2,context,t1,0.30
+layer2,context,t2,-0.25
+layer2,position,t2,0.12
+layer2,position,t3,0.11
+layer3,new,t1,0.3
