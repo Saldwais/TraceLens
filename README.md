@@ -1,6 +1,8 @@
 # TraceLens
 
-![TraceLens marketing illustration](docs/marketing/project-cover.jpg)
+[![TraceLens project showcase and documented evidence](docs/marketing/project-evidence.jpg)](https://github.com/Saldwais/TraceLens/blob/main/validation/rice-grain-case-study.md)
+
+**[Explore the documented evidence](https://github.com/Saldwais/TraceLens/blob/main/validation/rice-grain-case-study.md)** · [View original project artwork](docs/marketing/project-cover.jpg)
 
 **Inspect what changed between two sets of model interpretation observations.**
 TraceLens is a small offline Python tool for paired comparison of user-supplied
