@@ -1,5 +1,7 @@
 # TraceLens
 
+![TraceLens marketing illustration](docs/marketing/project-cover.jpg)
+
 **Inspect what changed between two sets of model interpretation observations.**
 TraceLens is a small offline Python tool for paired comparison of user-supplied
 feature attributions or activation-ablation observations. It helps reviewers
