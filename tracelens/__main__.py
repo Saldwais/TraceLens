@@ -16,6 +16,9 @@ def main(argv=None):
     parser.add_argument("--delta-threshold", type=float, default=0.1)
     parser.add_argument("--spread-threshold", type=float, default=0.2)
     parser.add_argument("--sign-epsilon", type=float, default=1e-9)
+    parser.add_argument("--bootstrap-samples", type=int, default=0)
+    parser.add_argument("--bootstrap-seed", type=int, default=42)
+    parser.add_argument("--confidence", type=float, default=0.95)
     parser.add_argument("--output", help="Write JSON to a new file (default stdout); never overwrite.")
     parser.add_argument("--fail-on-change", action="store_true",
                         help="Exit 1 if differences or incomplete trial coverage require review.")
@@ -23,7 +26,8 @@ def main(argv=None):
     try:
         report = compare(load_csv(args.baseline), load_csv(args.candidate),
                          delta_threshold=args.delta_threshold, spread_threshold=args.spread_threshold,
-                         sign_epsilon=args.sign_epsilon)
+                         sign_epsilon=args.sign_epsilon, bootstrap_samples=args.bootstrap_samples,
+                         bootstrap_seed=args.bootstrap_seed, confidence=args.confidence)
         output = json.dumps(report, indent=2, allow_nan=False) + "\n"
         if args.output:
             with Path(args.output).open("x", encoding="utf-8") as stream:

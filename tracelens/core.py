@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import csv
 import math
+import hashlib
+import random
 import statistics
 from collections import defaultdict
 from pathlib import Path
@@ -107,9 +109,28 @@ def _spearman(a: list[float], b: list[float]) -> float | None:
     return max(-1.0, min(1.0, value))
 
 
+def _bootstrap_interval(deltas: list[float], samples: int, seed: int,
+                        confidence: float, key: Feature) -> list[float] | None:
+    """Percentile interval of the paired sample mean, resampling trial pairs."""
+    if len(deltas) < 2:
+        return None
+    material = repr((seed, key)).encode("utf-8")
+    rng = random.Random(int.from_bytes(hashlib.sha256(material).digest(), "big"))
+    n = len(deltas)
+    means = sorted(math.fsum(rng.choices(deltas, k=n)) / n for _ in range(samples))
+    def quantile(q):
+        index = q * (samples - 1)
+        lower = int(index)
+        upper = min(lower + 1, samples - 1)
+        return means[lower] + (means[upper] - means[lower]) * (index - lower)
+    tail = (1 - confidence) / 2
+    return [quantile(tail), quantile(1-tail)]
+
+
 def compare(
     baseline: Trace, candidate: Trace, *, delta_threshold: float = 0.1,
-    spread_threshold: float = 0.2, sign_epsilon: float = 1e-9
+    spread_threshold: float = 0.2, sign_epsilon: float = 1e-9,
+    bootstrap_samples: int = 0, bootstrap_seed: int = 42, confidence: float = 0.95
 ) -> dict:
     """Compare matched trial observations, not unmatched or cross-method measurements.
 
@@ -126,6 +147,18 @@ def compare(
     if any(v < 0 for v in thresholds.values()):
         raise ValueError("thresholds must be nonnegative")
     dth, sth, eps = thresholds.values()
+    if type(bootstrap_samples) is not int or not (bootstrap_samples == 0 or 100 <= bootstrap_samples <= 10000):
+        raise ValueError("bootstrap_samples must be 0 or an integer in [100, 10000]")
+    if type(bootstrap_seed) is not int or not -(2**63) <= bootstrap_seed < 2**63:
+        raise ValueError("bootstrap_seed must be a signed 64-bit integer")
+    confidence = _number(confidence, "confidence")
+    if not 0.5 <= confidence <= 0.99:
+        raise ValueError("confidence must be in [0.5, 0.99]")
+    if bootstrap_samples:
+        paired_budget = sum(len(set(baseline[k]) & set(candidate[k]))
+                            for k in set(baseline) & set(candidate))
+        if bootstrap_samples * paired_budget > 20_000_000:
+            raise ValueError("bootstrap resampling budget exceeds 20,000,000 observations")
     keys_a, keys_b = set(baseline), set(candidate)
     rows, unpaired = [], []
     unmatched_a = unmatched_b = 0
@@ -163,6 +196,9 @@ def compare(
             "max_absolute_delta": max(map(abs, deltas)), "delta_sample_std": sd,
             "sign_reversal_count": sign_reversals, "flags": flags,
         })
+        if bootstrap_samples:
+            rows[-1]["paired_mean_delta_bootstrap_interval"] = _bootstrap_interval(
+                deltas, bootstrap_samples, bootstrap_seed, confidence, key)
     rows.sort(key=lambda row: (-row["mean_absolute_delta"], row["layer"], row["feature"]))
     paired = sum(row["paired_trials"] for row in rows)
     missing = {
@@ -170,7 +206,7 @@ def compare(
         "candidate_only_features": [_feature_name(key) for key in sorted(keys_b - keys_a)],
         "features_without_paired_trials": unpaired,
     }
-    return {
+    report = {
         "schema_version": 1, "thresholds": thresholds,
         "summary": {
             "baseline_observations": total_a,
@@ -202,3 +238,11 @@ def compare(
             "Thresholds are caller-selected review heuristics, not model-safety or statistical significance guarantees.",
         ],
     }
+
+    if bootstrap_samples:
+        report["bootstrap"] = {"samples": bootstrap_samples, "seed": bootstrap_seed,
+                               "confidence": confidence, "method": "paired percentile bootstrap"}
+        report["limitations"].append(
+            "Bootstrap intervals assume independent paired trials, exclude unpaired observations, "
+            "are descriptive marginal intervals (no multiple-comparison correction) and do not change review flags.")
+    return report

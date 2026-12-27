@@ -79,6 +79,18 @@ report = compare(load_csv("examples/baseline.csv"),
 assert report["summary"]["review_required"]
 ```
 
+## Optional paired uncertainty interval
+
+Use `--bootstrap-samples 1000 --bootstrap-seed 42 --confidence 0.95` to add a
+seeded percentile bootstrap interval for the **mean paired difference** per
+feature. Trial pairs, not separate baseline/candidate values, are resampled.
+A single matched trial has no interval (null); unmatched trials are excluded.
+The optional analysis is bounded to 100–10,000 resamples and 20 million total
+paired resampling operations; 0 (default) keeps the previous schema/behavior.
+Intervals assume independent trials and describe sampling variability, not
+causal effects, multiple-comparison-adjusted inference, model stochasticity,
+or deployment safety. They never override existing review flags.
+
 ## Scientific and operational limits
 
 TraceLens receives supplied numbers; it does not access proprietary model

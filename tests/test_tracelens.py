@@ -136,6 +136,53 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(shape["flags"], ["mean_shift"])
 
 
+class BootstrapTests(unittest.TestCase):
+    def test_constant_interval(self):
+        r = compare(trace(0, 0, 0), trace(2, 2, 2), bootstrap_samples=100)
+        self.assertEqual(r["features"][0]["paired_mean_delta_bootstrap_interval"], [2, 2])
+    def test_zero_identity(self):
+        d = trace(1, 2, 3)
+        r = compare(d,d,bootstrap_samples=100)
+        self.assertEqual(r["features"][0]["paired_mean_delta_bootstrap_interval"], [0,0])
+        self.assertFalse(r["summary"]["review_required"])
+    def test_single_pair_null_and_unpaired_excluded(self):
+        a = {("l","f"):{"t":1,"x":999}}
+        b = {("l","f"):{"t":2}}
+        r = compare(a,b,bootstrap_samples=100)
+        self.assertIsNone(r["features"][0]["paired_mean_delta_bootstrap_interval"])
+    def test_deterministic_interval(self):
+        a,b = trace(1,2,3,4),trace(4,0,7,1)
+        self.assertEqual(compare(a,b,bootstrap_samples=500,bootstrap_seed=19), compare(a,b,bootstrap_samples=500,bootstrap_seed=19))
+    def test_flags_unchanged(self):
+        a,b = trace(0,2),trace(2,0)
+        self.assertEqual(compare(a,b)["summary"],compare(a,b,bootstrap_samples=100)["summary"])
+    def test_coverage_not_imputed(self):
+        a = {("l","f"):{"a":100,"b":2,"c":2}}
+        b = {("l","f"):{"b":3,"c":3,"d":-100}}
+        row = compare(a,b,bootstrap_samples=100)["features"][0]
+        self.assertEqual(row["paired_mean_delta_bootstrap_interval"], [1,1])
+        self.assertIn("trial_mismatch",row["flags"])
+    def test_default_preserves_schema(self):
+        r = compare(trace(1),trace(2))
+        self.assertNotIn("bootstrap", r)
+        self.assertNotIn("paired_mean_delta_bootstrap_interval",r["features"][0])
+    def test_bad_bootstrap_options(self):
+        for opts in ({"bootstrap_samples":99},{"bootstrap_samples":10001},
+                     {"bootstrap_samples":True},{"bootstrap_seed":True},
+                     {"confidence":1}, {"confidence":0.4},{"confidence":float("nan")}):
+            with self.subTest(opts=opts), self.assertRaises(ValueError):
+                compare(trace(1),trace(2),**opts)
+    def test_budget_rejects_excess(self):
+        a = trace(*range(2001))
+        with self.assertRaisesRegex(ValueError,"budget"):
+            compare(a,a,bootstrap_samples=10000)
+    def test_cli_bootstrap(self):
+        cmd=[sys.executable,"-m","tracelens","examples/baseline.csv","examples/candidate.csv","--bootstrap-samples","100"]
+        out=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True)
+        self.assertEqual(out.returncode,0)
+        self.assertEqual(json.loads(out.stdout)["bootstrap"]["samples"],100)
+
+
 class CSVTests(unittest.TestCase):
     def parse(self, content):
         with tempfile.TemporaryDirectory() as d:
