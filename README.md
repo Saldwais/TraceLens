@@ -106,3 +106,17 @@ validate real model interpretability. Real evaluation requires documented
 methods, independently verified alignment and held-out examples.
 
 MIT licensed. Maintained by Saleh Aldwais.
+
+## Layer-specific thresholds
+
+Layers can operate on different numeric scales. Pass a JSON file to override either threshold for selected layers and include a per-layer summary:
+
+```sh
+python -m tracelens examples/baseline.csv examples/candidate.csv --layer-thresholds layers.json --fail-on-change
+```
+
+Example `layers.json`: `{"layer1": {"delta_threshold": 0.5, "spread_threshold": 1.0}}`. Use layer names present in your input. Either threshold may be omitted to inherit the global value. Unknown layers are rejected. Sign reversals and missing observations still require review. Without this option, the existing report is unchanged.
+
+## Latest verification
+
+On December 30, 2026, `python3 -m unittest discover -s tests -v`: **43/43 tests passed**. See [verification results](validation/2026-12-30-development.md). Comparisons describe supplied scalar data and do not establish causality. No model was run.
