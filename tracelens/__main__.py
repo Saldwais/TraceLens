@@ -22,9 +22,14 @@ def main(argv=None):
     parser.add_argument("--output", help="Write JSON to a new file (default stdout); never overwrite.")
     parser.add_argument("--fail-on-change", action="store_true",
                         help="Exit 1 if differences or incomplete trial coverage require review.")
+    parser.add_argument("--layer-thresholds", help="JSON layer-specific delta and spread thresholds; adds a per-layer summary.")
     args = parser.parse_args(argv)
     try:
-        report = compare(load_csv(args.baseline), load_csv(args.candidate),
+        extra = {}
+        if args.layer_thresholds is not None:
+            from .layers import load_layer_thresholds
+            extra["layer_thresholds"] = load_layer_thresholds(args.layer_thresholds)
+        report = compare(load_csv(args.baseline), load_csv(args.candidate), **extra,
                          delta_threshold=args.delta_threshold, spread_threshold=args.spread_threshold,
                          sign_epsilon=args.sign_epsilon, bootstrap_samples=args.bootstrap_samples,
                          bootstrap_seed=args.bootstrap_seed, confidence=args.confidence)

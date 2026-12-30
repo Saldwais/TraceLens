@@ -130,7 +130,7 @@ def _bootstrap_interval(deltas: list[float], samples: int, seed: int,
 def compare(
     baseline: Trace, candidate: Trace, *, delta_threshold: float = 0.1,
     spread_threshold: float = 0.2, sign_epsilon: float = 1e-9,
-    bootstrap_samples: int = 0, bootstrap_seed: int = 42, confidence: float = 0.95
+    bootstrap_samples: int = 0, bootstrap_seed: int = 42, confidence: float = 0.95, layer_thresholds: dict | None = None
 ) -> dict:
     """Compare matched trial observations, not unmatched or cross-method measurements.
 
@@ -160,6 +160,28 @@ def compare(
         if bootstrap_samples * paired_budget > 20_000_000:
             raise ValueError("bootstrap resampling budget exceeds 20,000,000 observations")
     keys_a, keys_b = set(baseline), set(candidate)
+    overrides = {}
+    if layer_thresholds is not None:
+        if not isinstance(layer_thresholds, dict) or not layer_thresholds:
+            raise ValueError("layer thresholds must be a nonempty object")
+        known = {key[0] for key in keys_a | keys_b}
+        for layer, config in layer_thresholds.items():
+            layer_name = _identifier(layer, "threshold layer")
+            if layer_name != layer:
+                raise ValueError("threshold layer names must not have surrounding whitespace")
+            if layer not in known:
+                raise ValueError(f"unknown threshold layer: {layer!r}")
+            if (not isinstance(config, dict) or not config
+                    or set(config) - {"delta_threshold", "spread_threshold"}):
+                raise ValueError(f"layer {layer!r} needs delta_threshold and/or spread_threshold")
+            effective = {"delta_threshold": dth, "spread_threshold": sth}
+            for name, value in config.items():
+                value = _number(value, f"{layer}.{name}")
+                if value < 0:
+                    raise ValueError("layer thresholds must be nonnegative")
+                effective[name] = value
+            overrides[layer] = effective
+
     rows, unpaired = [], []
     unmatched_a = unmatched_b = 0
     total_a, total_b = (sum(map(len, x.values())) for x in (baseline, candidate))
@@ -180,9 +202,10 @@ def compare(
         sign_reversals = sum((x > eps and y < -eps) or (x < -eps and y > eps)
                              for x, y in zip(av, bv))
         flags = []
-        if abs(md) > dth:
+        local = overrides.get(key[0], thresholds)
+        if abs(md) > local["delta_threshold"]:
             flags.append("mean_shift")
-        if sd is not None and sd > sth:
+        if sd is not None and sd > local["spread_threshold"]:
             flags.append("variable_delta")
         if sign_reversals:
             flags.append("sign_reversal")
@@ -245,4 +268,27 @@ def compare(
         report["limitations"].append(
             "Bootstrap intervals assume independent paired trials, exclude unpaired observations, "
             "are descriptive marginal intervals (no multiple-comparison correction) and do not change review flags.")
+    if layer_thresholds is not None:
+        layers = []
+        for layer in sorted({key[0] for key in keys_a | keys_b} | set(overrides)):
+            selected = [row for row in rows if row["layer"] == layer]
+            count = sum(row["paired_trials"] for row in selected)
+            na = sum(len(v) for k, v in baseline.items() if k[0] == layer)
+            nb = sum(len(v) for k, v in candidate.items() if k[0] == layer)
+            layers.append({
+                "layer": layer,
+                "delta_threshold": overrides.get(layer, thresholds)["delta_threshold"],
+                "spread_threshold": overrides.get(layer, thresholds)["spread_threshold"],
+                "overridden": layer in overrides,
+                "paired_observations": count,
+                "baseline_observations": na,
+                "candidate_observations": nb,
+                "compared_features": len(selected),
+                "flagged_features": sum(bool(row["flags"]) for row in selected),
+                "observation_weighted_mean_absolute_delta": (
+                    math.fsum(row["paired_trials"] * row["mean_absolute_delta"]
+                              for row in selected) / count if count else None),
+                "review_required": count != na or count != nb or any(row["flags"] for row in selected),
+            })
+        report["layers"] = layers
     return report
